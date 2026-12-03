@@ -56,3 +56,53 @@ class TestGautomatchRuntimeEnvironment(unittest.TestCase):
             self._runChildAndReadLibraryPath('/existing/libraries'),
             self.TEST_CONDA_PREFIX + '/lib:/existing/libraries',
         )
+
+
+class TestGautomatchStagedMicrographs(unittest.TestCase):
+    """The micrograph Gautomatch reads is the real one, not a link to itself."""
+
+    def test_AMicrographAlreadyInTheWorkDirIsLeftAsItIs(self):
+        # The protocol links each micrograph into the work dir under its id-scoped name and passes that link:
+        # runGautomatch linked it again onto the same path, replacing it with a link to itself, and Gautomatch
+        # crashed reading it (segmentation fault, exit status 139).
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            original = os.path.join(folder, 'KLH_0001.mrc')
+            with open(original, 'wb') as micrograph:
+                micrograph.write(b'micrograph')
+            workDir = os.path.join(folder, 'mic_000001')
+            os.makedirs(workDir)
+            staged = os.path.join(workDir, '000001__KLH_0001.mrc')
+            os.symlink(original, staged)
+            seen = []
+
+            def runJob(program, args, env=None):
+                with open(staged, 'rb') as micrograph:
+                    seen.append(micrograph.read())
+
+            with patch.object(Plugin, 'getProgram', return_value='Gautomatch'):
+                Plugin.runGautomatch([staged], None, workDir, '', env={}, runJob=runJob)
+
+            self.assertEqual(seen, [b'micrograph'])
+            self.assertTrue(os.path.exists(original))
+
+    def test_AMicrographElsewhereIsLinkedIntoTheWorkDir(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            original = os.path.join(folder, 'KLH_0001.mrc')
+            with open(original, 'wb') as micrograph:
+                micrograph.write(b'micrograph')
+            workDir = os.path.join(folder, 'work')
+            os.makedirs(workDir)
+            seen = []
+
+            def runJob(program, args, env=None):
+                with open(os.path.join(workDir, 'KLH_0001.mrc'), 'rb') as micrograph:
+                    seen.append(micrograph.read())
+
+            with patch.object(Plugin, 'getProgram', return_value='Gautomatch'):
+                Plugin.runGautomatch([original], None, workDir, '', env={}, runJob=runJob)
+
+            self.assertEqual(seen, [b'micrograph'])
