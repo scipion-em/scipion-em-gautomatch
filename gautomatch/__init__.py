@@ -38,7 +38,7 @@ from gautomatch.constants import *
 from pyworkflow import SPA
 
 
-__version__ = '3.2.1'
+__version__ = '3.3.0'
 _logo = "gautomatch_logo.png"
 _references = ['Zhang']
 
@@ -104,7 +104,7 @@ class Plugin(pwem.Plugin):
         return " ".join([
             cls.getCondaActivationCmd(),
             cls.getGautomatchEnvActivation(),
-            "&& LD_LIBRARY_PATH=$CONDA_PREFIX/lib:$LD_LIBRARY_PATH &&",
+            "&& export LD_LIBRARY_PATH=\"$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" &&",
             cls.getVar(GAUTOMATCH)
         ])
 
@@ -122,6 +122,11 @@ class Plugin(pwem.Plugin):
         for micName in micNameList:
             # We convert the input micrograph on demand if not in .mrc
             outMic = os.path.join(workDir, pwutils.replaceBaseExt(micName, 'mrc'))
+            if os.path.abspath(outMic) == os.path.abspath(micName):
+                # Already in workDir under the name to pick it with (the protocol links it there itself):
+                # linking it again replaced it with a link to itself, and Gautomatch crashed reading it
+                # (segmentation fault, exit status 139).
+                continue
             if micName.endswith('.mrc'):
                 pwutils.createAbsLink(os.path.abspath(micName), outMic)
             else:
